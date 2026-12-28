@@ -1,0 +1,67 @@
+# 优化的后端 Dockerfile - 适用于低内存服务器
+FROM eclipse-temurin:8-jdk-jammy AS builder
+
+# 使用阿里云镜像加速
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    maven \
+    && rm -rf /var/lib/apt/lists/*
+
+# 配置 Maven 镜像
+RUN mkdir -p /root/.m2 && printf '%s\n' \
+  '<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"' \
+  '          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"' \
+  '          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">' \
+  '  <mirrors>' \
+  '    <mirror>' \
+  '      <id>aliyun-public</id>' \
+  '      <name>Aliyun Maven</name>' \
+  '      <url>https://maven.aliyun.com/repository/public</url>' \
+  '      <mirrorOf>*</mirrorOf>' \
+  '    </mirror>' \
+  '  </mirrors>' \
+  '</settings>' >/root/.m2/settings.xml
+
+WORKDIR /build
+
+# 分层复制，利用 Docker 缓存
+COPY hoj-springboot/pom.xml hoj-springboot/pom.xml
+COPY hoj-springboot/api/pom.xml hoj-springboot/api/pom.xml
+COPY hoj-springboot/DataBackup/pom.xml hoj-springboot/DataBackup/pom.xml
+COPY hoj-springboot/JudgeServer/pom.xml hoj-springboot/JudgeServer/pom.xml
+
+# 先安装父 pom 到本地仓库
+RUN mvn -s /root/.m2/settings.xml -B -f hoj-springboot/pom.xml install -N
+
+# 复制 api 源代码并安装到本地仓库（其他模块依赖它）
+COPY hoj-springboot/api/src hoj-springboot/api/src
+RUN mvn -s /root/.m2/settings.xml -B -f hoj-springboot/pom.xml -pl api -Dmaven.test.skip=true install
+
+# 复制 DataBackup 源代码
+COPY hoj-springboot/DataBackup/src hoj-springboot/DataBackup/src
+
+# 构建
+RUN mvn -s /root/.m2/settings.xml -B -f hoj-springboot/pom.xml -pl DataBackup -Dmaven.test.skip=true package
+
+# 运行阶段 - 使用精简的 JRE
+FROM eclipse-temurin:8-jre-jammy
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY --from=builder /build/hoj-springboot/DataBackup/target/hoj-backend-4.6.jar /app/app.jar
+COPY deploy/scripts/entrypoint-backend.sh /app/entrypoint.sh
+
+RUN chmod +x /app/entrypoint.sh && \
+    mkdir -p /hoj/log/backend
+
+ENV JAVA_OPTS=""
+
+EXPOSE 6688
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
+    CMD curl -sf http://localhost:6688/api/get-website-config -o /dev/null || exit 1
+
+ENTRYPOINT ["/app/entrypoint.sh"]

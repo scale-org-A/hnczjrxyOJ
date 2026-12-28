@@ -1,0 +1,200 @@
+# 本地开发环境配置
+# 连接云服务器的基础设施（MySQL、Redis、Nacos、判题机）
+
+# 云服务器地址
+SERVER_HOST: 49.233.191.26
+
+# Nacos 配置 - 连接云服务器 (密码是 nacos，不是 Rjxy_403@)
+nacos-url: ${SERVER_HOST}:8848
+nacos-username: root
+nacos-password: nacos
+
+# redis配置
+redis-host: ${SERVER_HOST}
+redis-port: 6379
+redis-password: ""
+
+# HOJ 数据库配置 (hoj.db.* 用于 ConfigVO 和 DataSourceConfigure)
+hoj:
+  db:
+    host: ${SERVER_HOST}
+    port: 3306
+    public-host: ${SERVER_HOST}
+    public-port: 3306
+    username: root
+    password: Rjxy_403@
+    name: hoj
+  redis:
+    host: ${SERVER_HOST}
+    port: 6379
+    password: ""
+  jwt:
+    secret: default
+    expire: 86400
+    checkRefreshExpire: 43200
+  judge:
+    token: hoj-judge-token-init
+  email:
+    username: 2072158919@qq.com
+    password: ljzhyafsjozfbbfg
+    host: smtp.qq.com
+    port: 465
+    properties:
+      mail:
+        smtp:
+          ssl:
+            enable: true
+          starttls:
+            enable: false
+            required: false
+          socketFactory:
+            class: javax.net.ssl.SSLSocketFactory
+  wechat:
+    enabled: ${HOJ_WECHAT_ENABLED:false}
+    app-id: ${HOJ_WECHAT_APP_ID:}
+    app-secret: ${HOJ_WECHAT_APP_SECRET:}
+    callback-url: ${HOJ_WECHAT_CALLBACK_URL:http://127.0.0.1:6688/api/oauth/wechat/callback}
+    frontend-callback-url: ${HOJ_WECHAT_FRONTEND_CALLBACK_URL:http://127.0.0.1:8066/oauth/wechat/callback}
+    app-env: ${HOJ_WECHAT_APP_ENV:dev}
+
+# 管理员邮箱
+admin:
+  email:
+    username: dandan421@qq.com
+
+# MySQL配置 - 连接云服务器
+mysql-host: ${SERVER_HOST}
+mysql-port: 3306
+mysql-public-host: ${SERVER_HOST}
+mysql-public-port: 3306
+mysql-username: root
+mysql-password: Rjxy_403@
+mysql-name: hoj
+
+# token密钥
+jwt-token-secret: default
+jwt-token-expire: 86400
+jwt-token-fresh-expire: 43200
+
+# 远程评测配置
+open-remote-judge: true
+judge-token: hoj-judge-token-init
+
+# remote judge平台账号配置
+hdu-username-list:
+hdu-password-list:
+poj-username-list:
+poj-password-list:
+cf-username-list:
+cf-password-list:
+atcoder-username-list:
+atcoder-password-list:
+spoj-username-list:
+spoj-password-list:
+libreoj-username-list:
+libreoj-password-list:
+forced-update-remote-judge-account: false
+
+server:
+  port: 6688
+  servlet:
+    encoding:
+      force: true
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 512MB
+      max-request-size: 512MB
+
+  # Nacos 配置 - 连接云服务器 (密码是 nacos)
+  cloud:
+    nacos:
+      server-addr: ${SERVER_HOST}:8848
+      username: root
+      password: nacos
+      discovery:
+        username: root
+        password: nacos
+        server-addr: ${SERVER_HOST}:8848
+      config:
+        username: root
+        password: nacos
+        server-addr: ${SERVER_HOST}:8848
+
+  redis:
+    host: ${redis-host}
+    port: ${redis-port}
+    password: ""
+    timeout: 120000
+    jedis:
+      pool:
+        min-idle: 10
+        max-idle: 50
+        max-active: 200
+        max-wait: -1
+
+  datasource:
+    username: ${mysql-username}
+    password: ${mysql-password}
+    url: jdbc:mysql://${mysql-host}:${mysql-port}/${mysql-name}?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&allowMultiQueries=true&rewriteBatchedStatements=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    type: com.alibaba.druid.pool.DruidDataSource
+    initial-size: 10
+    min-idle: 20
+    maxActive: 200
+    maxWait: 60000
+    timeBetweenEvictionRunsMillis: 60000
+    minEvictableIdleTimeMillis: 300000
+    validationQuery: SELECT 1 FROM DUAL
+    testWhileIdle: true
+    testOnBorrow: false
+    testOnReturn: false
+    poolPreparedStatements: true
+    maxPoolPreparedStatementPerConnectionSize: 20
+    connectionErrorRetryAttempts: 3
+    breakAfterAcquireFailure: true
+    timeBetweenConnectErrorMillis: 300000
+    asyncInit: true
+    remove-abandoned: true
+    remove-abandoned-timeout: 1800
+    transaction-query-timeout: 6000
+    filters: stat,wall,log4j
+    connectionProperties: druid.stat.mergeSql=true;druid.stat.slowSqlMillis=500
+  thymeleaf:
+    encoding: UTF-8
+
+  # RabbitMQ配置 - 已禁用（云服务器RabbitMQ未启动）
+  rabbitmq:
+    host: ${SERVER_HOST}
+    port: 5672
+    username: admin
+    password: Rjxy_403@
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration
+
+shiro-redis:
+  enabled: true
+  redis-manager:
+    host: ${redis-host}:${redis-port}
+
+logging:
+  level:
+    com:
+      alibaba:
+        nacos:
+          client: debug
+    org:
+      springframework:
+        cloud: debug
+    root: info
+  file:
+    path: ./hoj_backend
+
+# AI 配置 (讯飞星火/astron API)
+ai:
+  api:
+    url: https://maas-coding-api.cn-huabei-1.xf-yun.com/v2/chat/completions
+    key: 6f8d6f9b624f4fd9cc8fa6021752a578:MzZmZjE3MWRmMDYxOTliOGIyYjg1Y2Iw
+    model: astron-code-latest

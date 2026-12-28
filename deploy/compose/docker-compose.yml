@@ -1,0 +1,220 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: ${COMPOSE_PROJECT_NAME}-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: hoj
+      TZ: Asia/Shanghai
+    ports:
+      - "${MYSQL_PORT}:3306"
+    volumes:
+      - "${HOJ_DATA_DIR}/mysql/data:/var/lib/mysql"
+      - "${SQL_INIT_DIR}:/docker-entrypoint-initdb.d:ro"
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+    networks:
+      - hoj-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: ${COMPOSE_PROJECT_NAME}-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command:
+      - sh
+      - -lc
+      - |
+        if [ -n "$REDIS_PASSWORD" ]; then
+          exec redis-server --appendonly yes --requirepass "$REDIS_PASSWORD"
+        fi
+        exec redis-server --appendonly yes
+    ports:
+      - "${REDIS_PORT}:6379"
+    volumes:
+      - "${HOJ_DATA_DIR}/redis/data:/data"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "if [ -n \"$$REDIS_PASSWORD\" ]; then redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG; else redis-cli ping | grep -q PONG; fi",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    networks:
+      - hoj-network
+
+  nacos:
+    image: nacos/nacos-server:v2.2.0
+    container_name: ${COMPOSE_PROJECT_NAME}-nacos
+    restart: unless-stopped
+    environment:
+      MODE: standalone
+      SPRING_DATASOURCE_PLATFORM: mysql
+      MYSQL_SERVICE_HOST: mysql
+      MYSQL_SERVICE_PORT: 3306
+      MYSQL_SERVICE_DB_NAME: nacos
+      MYSQL_SERVICE_USER: root
+      MYSQL_SERVICE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      NACOS_AUTH_ENABLE: ${NACOS_AUTH_ENABLE}
+      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN}
+      NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY}
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE}
+      TZ: Asia/Shanghai
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "${NACOS_PORT}:8848"
+      - "${NACOS_GRPC_PORT}:9848"
+    volumes:
+      - "${HOJ_DATA_DIR}/nacos/data:/home/nacos/data"
+      - "${HOJ_DATA_DIR}/nacos/logs:/home/nacos/logs"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8848/nacos/actuator/health >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+    networks:
+      - hoj-network
+
+  hoj-backend:
+    image: ${ACR_REGISTRY}/${ACR_NAMESPACE}/hoj-backend:${IMAGE_TAG}
+    container_name: ${COMPOSE_PROJECT_NAME}-backend
+    restart: unless-stopped
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_PUBLIC_HOST: mysql
+      MYSQL_PUBLIC_PORT: 3306
+      MYSQL_USERNAME: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE_NAME: hoj
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      NACOS_URL: ${NACOS_URL}
+      NACOS_USERNAME: ${NACOS_USERNAME}
+      NACOS_PASSWORD: ${NACOS_PASSWORD}
+      JWT_TOKEN_SECRET: ${JWT_TOKEN_SECRET}
+      JWT_TOKEN_EXPIRE: ${JWT_TOKEN_EXPIRE}
+      JWT_TOKEN_FRESH_EXPIRE: ${JWT_TOKEN_FRESH_EXPIRE}
+      JUDGE_TOKEN: ${JUDGE_TOKEN}
+      OPEN_REMOTE_JUDGE: ${OPEN_REMOTE_JUDGE}
+      EMAIL_SERVER_HOST: ${EMAIL_SERVER_HOST}
+      EMAIL_SERVER_PORT: ${EMAIL_SERVER_PORT}
+      EMAIL_USERNAME: ${EMAIL_USERNAME}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD}
+      HOJ_EMAIL_HOST: ${EMAIL_SERVER_HOST}
+      HOJ_EMAIL_PORT: ${EMAIL_SERVER_PORT}
+      HOJ_EMAIL_USERNAME: ${EMAIL_USERNAME}
+      HOJ_EMAIL_PASSWORD: ${EMAIL_PASSWORD}
+      ADMIN_EMAIL_USERNAME: ${EMAIL_USERNAME}
+      HOJ_WECHAT_ENABLED: ${HOJ_WECHAT_ENABLED}
+      HOJ_WECHAT_APP_ID: ${HOJ_WECHAT_APP_ID}
+      HOJ_WECHAT_APP_SECRET: ${HOJ_WECHAT_APP_SECRET}
+      HOJ_WECHAT_CALLBACK_URL: ${HOJ_WECHAT_CALLBACK_URL}
+      HOJ_WECHAT_FRONTEND_CALLBACK_URL: ${HOJ_WECHAT_FRONTEND_CALLBACK_URL}
+      HOJ_WECHAT_APP_ENV: ${HOJ_WECHAT_APP_ENV}
+      HDU_ACCOUNT_USERNAME_LIST: ${HDU_ACCOUNT_USERNAME_LIST}
+      HDU_ACCOUNT_PASSWORD_LIST: ${HDU_ACCOUNT_PASSWORD_LIST}
+      CF_ACCOUNT_USERNAME_LIST: ${CF_ACCOUNT_USERNAME_LIST}
+      CF_ACCOUNT_PASSWORD_LIST: ${CF_ACCOUNT_PASSWORD_LIST}
+      POJ_ACCOUNT_USERNAME_LIST: ${POJ_ACCOUNT_USERNAME_LIST}
+      POJ_ACCOUNT_PASSWORD_LIST: ${POJ_ACCOUNT_PASSWORD_LIST}
+      ATCODER_ACCOUNT_USERNAME_LIST: ${ATCODER_ACCOUNT_USERNAME_LIST}
+      ATCODER_ACCOUNT_PASSWORD_LIST: ${ATCODER_ACCOUNT_PASSWORD_LIST}
+      SPOJ_ACCOUNT_USERNAME_LIST: ${SPOJ_ACCOUNT_USERNAME_LIST}
+      SPOJ_ACCOUNT_PASSWORD_LIST: ${SPOJ_ACCOUNT_PASSWORD_LIST}
+      LIBREOJ_ACCOUNT_USERNAME_LIST: ${LIBREOJ_ACCOUNT_USERNAME_LIST}
+      LIBREOJ_ACCOUNT_PASSWORD_LIST: ${LIBREOJ_ACCOUNT_PASSWORD_LIST}
+      FORCED_UPDATE_REMOTE_JUDGE_ACCOUNT: ${FORCED_UPDATE_REMOTE_JUDGE_ACCOUNT}
+      JAVA_OPTS: ${BACKEND_JAVA_OPTS}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT}:6688"
+    volumes:
+      - "${HOJ_DATA_DIR}/backend/log:/hoj/log/backend"
+      - "${HOJ_DATA_DIR}/uploads:/hoj/uploads"
+      - "${HOJ_DATA_DIR}/testcase:/hoj/testcase"
+      - "${HOJ_DATA_DIR}/file:/hoj/file"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:6688/actuator/health >/dev/null"]
+      interval: 20s
+      timeout: 10s
+      retries: 20
+    networks:
+      - hoj-network
+
+  hoj-frontend:
+    image: ${ACR_REGISTRY}/${ACR_NAMESPACE}/hoj-frontend:${IMAGE_TAG}
+    container_name: ${COMPOSE_PROJECT_NAME}-frontend
+    restart: unless-stopped
+    depends_on:
+      hoj-backend:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT}:80"
+    volumes:
+      - "${HOJ_DATA_DIR}/frontend/log:/var/log/nginx"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/"]
+      interval: 20s
+      timeout: 10s
+      retries: 20
+    networks:
+      - hoj-network
+
+  hoj-judge-server:
+    image: ${ACR_REGISTRY}/${ACR_NAMESPACE}/hoj-judgeserver:${IMAGE_TAG}
+    container_name: ${COMPOSE_PROJECT_NAME}-judge
+    restart: unless-stopped
+    privileged: true
+    environment:
+      NACOS_URL: ${NACOS_URL}
+      NACOS_USERNAME: ${NACOS_USERNAME}
+      NACOS_PASSWORD: ${NACOS_PASSWORD}
+      JUDGE_SERVER_NAME: ${JUDGE_SERVER_NAME}
+      JUDGE_SERVER_IP: ${JUDGE_SERVER_IP}
+      JUDGE_SERVER_PORT: 8088
+      MAX_TASK_NUM: ${MAX_TASK_NUM}
+      REMOTE_JUDGE_OPEN: ${OPEN_REMOTE_JUDGE}
+      REMOTE_JUDGE_MAX_TASK_NUM: ${REMOTE_JUDGE_MAX_TASK_NUM}
+      PARALLEL_TASK: ${PARALLEL_TASK}
+      JUDGE_TOKEN: ${JUDGE_TOKEN}
+      JAVA_OPTS: ${JUDGESERVER_JAVA_OPTS}
+    depends_on:
+      nacos:
+        condition: service_healthy
+    ports:
+      - "${JUDGE_PORT}:8088"
+    volumes:
+      - "${HOJ_DATA_DIR}/judge/log:/hoj/log/judgeserver"
+      - "${HOJ_DATA_DIR}/testcase:/hoj/testcase"
+      - "${HOJ_DATA_DIR}/judge/run:/hoj/judge/run"
+      - "${HOJ_DATA_DIR}/judge/spj:/hoj/judge/spj"
+      - "${HOJ_DATA_DIR}/sandbox:/hoj/sandbox"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:8088/actuator/health >/dev/null"]
+      interval: 20s
+      timeout: 10s
+      retries: 20
+    networks:
+      - hoj-network
+
+networks:
+  hoj-network:
+    driver: bridge

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="top.hcode.hoj.mapper.SessionMapper">
+
+    <select id="getSessionList" resultType="top.hcode.hoj.pojo.entity.user.Session">
+        SELECT
+        s.id,
+        s.uid,
+        ui.username as userName,
+        ui.nickname as nickName,
+        ui.realname as realName,
+        s.ip,
+        s.gmt_create as gmtCreate
+        FROM
+        SESSION s
+        LEFT JOIN user_info ui ON ui.uuid = s.uid
+        where  1=1
+        <if test="userName!=null">
+            and ui.username like  concat('%',#{userName},'%')
+        </if>
+        <if test="nickName">
+            and ui.nickname like concat ('%',#{nickName},'%')
+        </if>
+        order by  s.gmt_create desc
+    </select>
+</mapper>
